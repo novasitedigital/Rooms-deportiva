@@ -160,6 +160,27 @@ nav{position:fixed;top:0;left:0;right:0;z-index:100;background:#000;display:flex
 .toggle input:checked+.toggle-slider::before{transform:translateX(18px);}
 .settings-save-btn{width:100%;padding:12px;background:#000;color:#fff;border:none;font-family:var(--font-body);font-size:13px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;cursor:pointer;margin-top:4px;}
 .settings-save-btn:hover{background:#222;}
+.size-sel{border:1.5px solid var(--gray-200);background:#fff;padding:3px 6px;font-size:12px;font-family:var(--font-body);margin-left:4px;}
+.co-field{margin-bottom:12px;}
+.co-field label{display:block;font-size:11px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--gray-400);margin-bottom:5px;}
+.co-field input,.co-field textarea{width:100%;padding:11px 12px;border:1.5px solid var(--gray-200);font-size:14px;font-family:var(--font-body);background:#fff;}
+.co-field input:focus,.co-field textarea:focus{outline:none;border-color:#000;}
+.co-row{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+.co-opts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;}
+.co-opts.dos{grid-template-columns:1fr 1fr;}
+.co-opt{border:1.5px solid var(--gray-200);background:#fff;padding:11px 6px;font-size:12.5px;font-weight:600;font-family:var(--font-body);cursor:pointer;text-align:center;line-height:1.3;}
+.co-opt small{display:block;font-weight:400;color:var(--gray-400);font-size:11px;margin-top:2px;}
+.co-opt.on{border-color:#000;background:#000;color:#fff;}
+.co-opt.on small{color:#bbb;}
+.co-sum{background:var(--gray-100);padding:14px 16px;margin:14px 0;font-size:13.5px;}
+.co-sum .r{display:flex;justify-content:space-between;padding:3px 0;}
+.co-sum .r.t{border-top:1.5px solid var(--gray-200);margin-top:6px;padding-top:8px;font-weight:700;font-size:15px;}
+.co-ok{text-align:center;padding:6px 0;}
+.co-ok .num{font-size:12px;font-weight:700;letter-spacing:.14em;color:var(--gray-400);text-transform:uppercase;}
+.co-ok h3{font-family:var(--font-display);font-size:42px;letter-spacing:1px;margin:6px 0;color:#000;}
+.co-ok p{font-size:14px;color:#555;margin-bottom:18px;}
+.co-wa{display:block;background:#25D366;color:#063;text-decoration:none;font-weight:700;font-size:13px;letter-spacing:.08em;text-transform:uppercase;padding:15px;margin-bottom:8px;}
+@media(max-width:480px){.co-row,.co-opts{grid-template-columns:1fr;}}
 
 /* ADMIN MODAL */
 .admin-tabs{display:flex;border-bottom:1.5px solid var(--gray-200);margin-bottom:18px;}
@@ -378,8 +399,8 @@ footer{background:#000;color:#888;padding:48px;display:grid;grid-template-column
   </div>
   <div class="drawer-footer" id="drawer-footer" style="display:none">
     <div class="drawer-subtotal"><span>Subtotal</span><span class="amount" id="cart-total">$0</span></div>
-    <p class="drawer-shipping">Envío gratis en pedidos mayores a $999</p>
-    <button class="checkout-btn" onclick="showToast('Redirigiendo al pago…')">Proceder al pago →</button>
+    <p class="drawer-shipping" id="drawer-shipping">Envío gratis en pedidos mayores a $999</p>
+    <button class="checkout-btn" onclick="openCheckout()">Proceder al pago →</button>
     <button class="continue-btn" onclick="closeCart()">Continuar comprando</button>
   </div>
 </div>
@@ -523,6 +544,14 @@ footer{background:#000;color:#888;padding:48px;display:grid;grid-template-column
   </div>
 </div>
 
+<!-- CHECKOUT -->
+<div class="modal-overlay" id="co-overlay" onclick="if(event.target===this)closeCheckout()">
+  <div class="modal-box">
+    <div class="modal-head"><span id="co-title">FINALIZAR COMPRA</span><button class="btn-close" onclick="closeCheckout()">✕</button></div>
+    <div class="modal-body" id="co-body"></div>
+  </div>
+</div>
+
 <div class="toast" id="toast"></div>
 
 <script>
@@ -615,7 +644,7 @@ function addToCart(id){
   const p=catalog.find(x=>x.id===id);if(!p)return;
   const ci=selectedColors[id]||0;
   const key=id+'_'+ci;
-  if(!cart[key])cart[key]={product:p,qty:1,colorIdx:ci};
+  if(!cart[key])cart[key]={product:p,qty:1,colorIdx:ci,talla:tallasDe(p)[2]};
   else cart[key].qty++;
   updateCartUI();
   showToast(`${p.name} (${p.colorNames[ci]}) agregado ✓`);
@@ -638,7 +667,7 @@ function updateCartUI(){
       <div class="cart-item-info">
         <div class="cart-item-brand">${p.brand}</div>
         <div class="cart-item-name">${p.name}</div>
-        <div class="cart-item-meta">${p.colorNames[ci]} · Talla 28</div>
+        <div class="cart-item-meta">${p.colorNames[ci]} · Talla <select class="size-sel" onchange="setSize('${k}',this.value)">${tallasDe(p).map(t=>`<option${t==cart[k].talla?' selected':''}>${t}</option>`).join('')}</select></div>
         <div class="cart-item-controls">
           <div class="qty-ctrl"><button onclick="changeQty('${k}',-1)">−</button><span>${qty}</span><button onclick="changeQty('${k}',1)">+</button></div>
           <span class="cart-item-price">$${(p.price*qty).toLocaleString()}</span>
@@ -648,6 +677,8 @@ function updateCartUI(){
     cont.appendChild(div);
   });
   document.getElementById('cart-total').textContent='$'+sum.toLocaleString();foot.style.display='block';
+  const falta=ENVIO_GRATIS-sum;
+  document.getElementById('drawer-shipping').textContent=falta>0?`Te faltan $${falta.toLocaleString()} para envío gratis`:'¡Tu pedido tiene envío gratis!';
 }
 
 function changeQty(k,d){if(!cart[k])return;cart[k].qty+=d;if(cart[k].qty<=0)delete cart[k];updateCartUI();}
@@ -798,6 +829,84 @@ function showToast(msg){
 function toggleDark(el){
   if(el.checked){document.documentElement.style.setProperty('--white','#111');document.documentElement.style.setProperty('--black','#f0f0f0');document.documentElement.style.setProperty('--gray-100','#1a1a1a');document.documentElement.style.setProperty('--gray-200','#2a2a2a');document.body.style.background='#111';}
   else{document.documentElement.style.setProperty('--white','#fff');document.documentElement.style.setProperty('--black','#000');document.documentElement.style.setProperty('--gray-100','#f5f5f5');document.documentElement.style.setProperty('--gray-200','#e8e8e8');document.body.style.background='#fff';}
+}
+
+/* ═══ CHECKOUT ═══ */
+const WHATSAPP='523315006189'; // ⬅️ número de la tienda (52 + 10 dígitos)
+const ENVIO_GRATIS=999, COSTO_ENVIO=149;
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function tallasDe(p){return /jersey|playera|camiseta/i.test(p.name)||p.emoji==='👕'?['XS','S','M','L','XL']:['24','25','26','27','28','29','30'];}
+function setSize(k,v){if(cart[k])cart[k].talla=v;}
+let coEntrega='domicilio',coPago='Tarjeta';
+function coSub(){return Object.values(cart).reduce((s,i)=>s+i.product.price*i.qty,0);}
+function coEnvio(){return coEntrega==='tienda'||coSub()>=ENVIO_GRATIS?0:COSTO_ENVIO;}
+function openCheckout(){
+  if(!Object.keys(cart).length)return;
+  closeCart();
+  document.getElementById('co-title').textContent='FINALIZAR COMPRA';
+  document.getElementById('co-body').innerHTML=`
+    <div class="co-row">
+      <div class="co-field"><label>Nombre completo</label><input id="co-nom" autocomplete="name"></div>
+      <div class="co-field"><label>WhatsApp</label><input id="co-tel" inputmode="numeric" placeholder="10 dígitos" autocomplete="tel"></div>
+    </div>
+    <div class="co-field"><label>Entrega</label>
+      <div class="co-opts dos">
+        <button type="button" class="co-opt ${coEntrega==='domicilio'?'on':''}" onclick="setEntrega('domicilio',this)">Envío a domicilio<small id="co-env-lbl"></small></button>
+        <button type="button" class="co-opt ${coEntrega==='tienda'?'on':''}" onclick="setEntrega('tienda',this)">Recoger en tienda<small>Gratis</small></button>
+      </div>
+    </div>
+    <div id="co-dir" style="${coEntrega==='tienda'?'display:none':''}">
+      <div class="co-field"><label>Calle y número</label><input id="co-calle" autocomplete="street-address"></div>
+      <div class="co-row">
+        <div class="co-field"><label>Colonia</label><input id="co-col"></div>
+        <div class="co-field"><label>Ciudad y C.P.</label><input id="co-cd" placeholder="Zapopan, 45010"></div>
+      </div>
+    </div>
+    <div class="co-field"><label>Forma de pago</label>
+      <div class="co-opts">
+        ${['Tarjeta','Transferencia','Efectivo'].map(m=>`<button type="button" class="co-opt ${coPago===m?'on':''}" onclick="setPago('${m}',this)">${m}<small>${m==='Tarjeta'?'Link de pago':m==='Transferencia'?'SPEI':'Al recibir'}</small></button>`).join('')}
+      </div>
+    </div>
+    <div class="co-field"><label>Notas (opcional)</label><input id="co-notas" placeholder="Referencias de tu domicilio, horario…"></div>
+    <div class="co-sum" id="co-sum"></div>
+    <button class="checkout-btn" id="co-btn" onclick="confirmOrder()">Confirmar pedido</button>`;
+  pintarResumen();
+  document.getElementById('co-overlay').classList.add('open');
+}
+function closeCheckout(){document.getElementById('co-overlay').classList.remove('open');}
+function setEntrega(v,btn){coEntrega=v;btn.parentNode.querySelectorAll('.co-opt').forEach(b=>b.classList.toggle('on',b===btn));document.getElementById('co-dir').style.display=v==='tienda'?'none':'';pintarResumen();}
+function setPago(v,btn){coPago=v;btn.parentNode.querySelectorAll('.co-opt').forEach(b=>b.classList.toggle('on',b===btn));}
+function pintarResumen(){
+  const sub=coSub(),env=coEnvio(),n=Object.values(cart).reduce((s,i)=>s+i.qty,0);
+  const lbl=document.getElementById('co-env-lbl');if(lbl)lbl.textContent=sub>=ENVIO_GRATIS?'Gratis':'$'+COSTO_ENVIO;
+  document.getElementById('co-sum').innerHTML=`
+    ${Object.values(cart).map(i=>`<div class="r"><span>${i.qty}× ${esc(i.product.name)} · ${esc(i.product.colorNames[i.colorIdx])} · Talla ${esc(i.talla)}</span><span>$${(i.product.price*i.qty).toLocaleString()}</span></div>`).join('')}
+    <div class="r"><span>Envío</span><span>${env?'$'+env:'Gratis'}</span></div>
+    <div class="r t"><span>Total (${n} ${n===1?'artículo':'artículos'})</span><span>$${(sub+env).toLocaleString()}</span></div>`;
+}
+function confirmOrder(){
+  const nom=document.getElementById('co-nom').value.trim();
+  const tel=document.getElementById('co-tel').value.replace(/\D/g,'').slice(-10);
+  const calle=document.getElementById('co-calle').value.trim();
+  if(nom.length<2){showToast('Escribe tu nombre');return;}
+  if(tel.length!==10){showToast('Escribe un WhatsApp de 10 dígitos');return;}
+  if(coEntrega==='domicilio'&&calle.length<3){showToast('Escribe tu dirección de entrega');return;}
+  const col=document.getElementById('co-col').value.trim(),cd=document.getElementById('co-cd').value.trim(),notas=document.getElementById('co-notas').value.trim();
+  const folio='R-'+String(Date.now()).slice(-5);
+  const sub=coSub(),env=coEnvio();
+  const lineas=Object.values(cart).map(i=>`• ${i.qty}× ${i.product.name} (${i.product.colorNames[i.colorIdx]}, talla ${i.talla}) — $${(i.product.price*i.qty).toLocaleString()}`).join('\n');
+  const msg=`*Pedido ${folio} — ROOMS*\n${lineas}\n\nEnvío: ${env?'$'+env:'Gratis'}\n*Total: $${(sub+env).toLocaleString()}*\nPago: ${coPago}\nEntrega: ${coEntrega==='tienda'?'Recoger en tienda':'A domicilio'}${coEntrega==='domicilio'?`\nDirección: ${calle}${col?', '+col:''}${cd?', '+cd:''}`:''}${notas?`\nNotas: ${notas}`:''}\n\n${nom}\n${tel}`;
+  const url=`https://wa.me/${WHATSAPP}?text=${encodeURIComponent(msg)}`;
+  document.getElementById('co-title').textContent='PEDIDO LISTO';
+  document.getElementById('co-body').innerHTML=`<div class="co-ok">
+    <div class="num">Pedido ${folio}</div>
+    <h3>¡GRACIAS, ${esc(nom.split(' ')[0].toUpperCase())}!</h3>
+    <p>Último paso: toca el botón para mandarnos tu pedido por WhatsApp. Ahí te confirmamos existencias${coPago==='Tarjeta'?' y te enviamos tu link de pago':coPago==='Transferencia'?' y te pasamos los datos para la transferencia':''}.</p>
+    <a class="co-wa" href="${url}" target="_blank" rel="noopener">Enviar pedido por WhatsApp</a>
+    <button class="continue-btn" onclick="closeCheckout()">Seguir comprando</button>
+  </div>`;
+  cart={};updateCartUI();
+  window.open(url,'_blank','noopener');
 }
 
 renderProducts(catalog);
